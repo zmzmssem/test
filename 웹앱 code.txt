@@ -1,0 +1,176 @@
+function doGet() {
+  return HtmlService.createTemplateFromFile('Index')
+    .evaluate()
+    .setTitle('PAPS 모바일 기록장')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function toDateStr(val) {
+  if (!val) return "";
+  if (val instanceof Date) {
+    const kst = new Date(val.getTime() + 9 * 60 * 60 * 1000);
+    return kst.toISOString().split('T')[0];
+  }
+  return val.toString().substring(0, 10);
+}
+
+function getClassList(grade) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheets()
+    .map(s => s.getName())
+    .filter(name => name.startsWith(grade + "-"))
+    .map(name => name.split("-")[1])
+    .sort((a, b) => Number(a) - Number(b));
+}
+
+function getStudentList(grade, cls) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(grade + "-" + cls);
+  if (!sheet) return [];
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  const data = sheet.getRange(2, 1, lastRow - 1, 5).getValues();
+  const students = [];
+  const seen = new Set();
+  data.forEach(row => {
+    const num = row[2] ? row[2].toString().trim() : "";
+    if (num && !seen.has(num)) {
+      students.push({
+        number: num,
+        name: row[3] ? row[3].toString().trim() : "",
+        gender: row[4] ? row[4].toString().trim() : ""
+      });
+      seen.add(num);
+    }
+  });
+  return students;
+}
+
+function getStudentRecord(grade, cls, number, name) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(grade + "-" + cls);
+  if (!sheet) return [];
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  // ★ 16열로 변경 (악력 오른손/왼손 분리)
+  const data = sheet.getRange(2, 1, lastRow - 1, 16).getValues();
+  return data
+    .filter(r => r[2].toString().trim() == number.toString().trim() && r[3].toString().trim() == name.toString().trim())
+    .map(r => {
+      const row = r.map(cell => (typeof cell === 'string' ? cell.trim() : cell));
+      row[5] = toDateStr(r[5]);
+      return row;
+    })
+    .sort((a, b) => new Date(a[5]) - new Date(b[5]));
+}
+
+function saveRecord(record) {
+  Logger.log(JSON.stringify(record));
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheetName = record.grade + "-" + record.cls;
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return { success: false, error: "시트 없음" };
+
+  const lastRow = sheet.getLastRow();
+  let data = lastRow >= 2 ? sheet.getRange(2, 1, lastRow - 1, 16).getValues() : [];
+
+  // 기존 보안 Q&A 가져오기 (O열: index 14, P열: index 15)
+  let existingQ = "";
+  let existingA = "";
+  for (let i = 0; i < data.length; i++) {
+    if (data[i][2].toString().trim() == record.number.toString().trim()) {
+      const q = data[i][14];
+      const a = data[i][15];
+      if (q && q.toString().trim() !== "") {
+        existingQ = q.toString().trim();
+        existingA = a ? a.toString().trim() : "";
+        break;
+      }
+    }
+  }
+
+  const finalQ = (record.q && record.q.toString().trim() !== "") ? record.q.toString().trim() : existingQ;
+  const finalA = (record.a && record.a.toString().trim() !== "") ? record.a.toString().trim() : existingA;
+
+  // 같은 날짜 행 찾기
+  let targetRow = -1;
+  for (let i = 0; i < data.length; i++) {
+    const rDateStr = toDateStr(data[i][5]);
+    if (data[i][2].toString().trim() == record.number.toString().trim() && rDateStr === record.date) {
+      targetRow = i + 2;
+      break;
+    }
+  }
+
+  // ★ 열 구조:
+  // A(0):학년 B(1):반 C(2):번호 D(3):이름 E(4):성별 F(5):날짜
+  // G(6):달리기 H(7):유연성 I(8):멀리뛰기
+  // J(9):악력오른손 K(10):악력왼손
+  // L(11):키 M(12):몸무게 N(13):BMI
+  // O(14):보안질문 P(15):보안답변
+  const rowValues = [
+    record.grade, record.cls, record.number, record.name, record.gender, record.date,
+    record.cardio      !== undefined ? record.cardio      : "",
+    record.flexibility !== undefined ? record.flexibility : "",
+    record.agility     !== undefined ? record.agility     : "",
+    record.strengthR   !== undefined && record.strengthR !== "" ? parseFloat(record.strengthR) : "",
+    record.strengthL   !== undefined && record.strengthL !== "" ? parseFloat(record.strengthL) : "",
+    record.height      !== undefined && record.height     !== "" ? parseFloat(record.height)   : "",
+    record.weight      !== undefined && record.weight     !== "" ? parseFloat(record.weight)   : "",
+    record.bmi         !== undefined && record.bmi        !== "" ? parseFloat(record.bmi)      : "",
+    finalQ,
+    finalA
+  ];
+
+  if (targetRow > 0) {
+    const oldRow = data[targetRow - 2];
+    for (let j = 6; j <= 13; j++) {
+      if (rowValues[j] === "") rowValues[j] = oldRow[j];
+    }
+    sheet.getRange(targetRow, 1, 1, 16).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+  }
+
+  // Q&A 동기화 (신규 설정 시에만)
+  if (record.q && record.q.toString().trim() !== "" && existingQ === "") {
+    const updatedLastRow = sheet.getLastRow();
+    if (updatedLastRow >= 2) {
+      const allData = sheet.getRange(2, 1, updatedLastRow - 1, 16).getValues();
+      allData.forEach((row, i) => {
+        if (row[2].toString().trim() == record.number.toString().trim()) {
+          const rowQ = row[14] ? row[14].toString().trim() : "";
+          if (rowQ === "") {
+            sheet.getRange(i + 2, 15, 1, 2).setValues([[finalQ, finalA]]);
+          }
+        }
+      });
+    }
+  }
+
+  return { success: true };
+}
+
+function verifyTeacher(pw) {
+  return pw === "1q2w3e!@#";
+}
+
+function getClassData(grade, cls) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(grade + "-" + cls);
+  if (!sheet) return [];
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  const data = sheet.getRange(2, 1, lastRow - 1, 16).getValues();
+  return data.map(r => {
+    const row = r.map(cell => (typeof cell === 'string' ? cell.trim() : cell));
+    row[5] = toDateStr(r[5]);
+    return row;
+  });
+}
+
+// ★ 신규: 기준표 데이터 반환 (클라이언트에서 직접 처리하므로 불필요하지만 서버 검증용으로 유지)
+function getStandardsData() {
+  return { success: true };
+}

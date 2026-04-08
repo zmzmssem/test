@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="ko" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>PAPS 기록장</title>
+  <script src="https://cdn.tailwindcss.com/3.4.1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Noto Sans KR', sans-serif; -webkit-tap-highlight-color: transparent; }
+    .btn-active:active { transform: scale(0.96); transition: 0.1s; }
+    .fade-in { animation: fadeIn 0.3s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .chart-box { height: 220px; width: 100%; }
+  </style>
+</head>
+<body class="h-full bg-slate-50">
+<div id="app" class="max-w-md mx-auto min-h-full bg-white shadow-xl relative pb-10">
+
+  <!-- ===== 학생 로그인 ===== -->
+  <div id="screen-login" class="p-8 pt-16 fade-in">
+    <div class="text-center mb-10">
+      <h1 class="text-3xl font-black text-indigo-600">PAPS 기록장</h1>
+      <p class="text-slate-400 text-sm mt-1">학년과 반을 선택해 주세요.</p>
+    </div>
+    <div class="space-y-3">
+      <select id="l-grade" onchange="loadClasses()" class="w-full p-4 border-2 rounded-2xl bg-white focus:border-indigo-500 outline-none">
+        <option value="">학년 선택</option>
+        <option value="3">3학년</option>
+        <option value="4">4학년</option><option value="5">5학년</option><option value="6">6학년</option>
+      </select>
+      <select id="l-class" onchange="loadStudents()" class="w-full p-4 border-2 rounded-2xl bg-white disabled:bg-slate-100" disabled>
+        <option value="">반 선택</option>
+      </select>
+      <select id="l-num" onchange="fillName()" class="w-full p-4 border-2 rounded-2xl bg-white disabled:bg-slate-100" disabled>
+        <option value="">번호 선택</option>
+      </select>
+      <input type="text" id="l-name" placeholder="이름 (자동 입력)" class="w-full p-4 bg-slate-50 border-2 rounded-2xl" readonly>
+      <input type="date" id="l-date" class="w-full p-4 border-2 rounded-2xl">
+      <button onclick="doLogin()" class="w-full py-5 bg-indigo-600 text-white font-bold rounded-2xl text-xl mt-4 btn-active shadow-lg">입장하기</button>
+      <button onclick="openTeacherLogin()" class="w-full py-3 text-slate-400 text-sm font-bold">교사 관리자 로그인 →</button>
+    </div>
+  </div>
+
+  <!-- ===== 메인 메뉴 ===== -->
+  <div id="screen-menu" class="hidden p-6 fade-in">
+    <div class="flex justify-between items-center mb-2">
+      <div>
+        <h2 id="u-display" class="text-2xl font-black"></h2>
+        <p class="text-indigo-500 font-bold text-sm">오늘 어떤 운동을 했나요?</p>
+      </div>
+      <button onclick="doLogout()" class="text-slate-300 text-xs font-bold border rounded-xl px-3 py-2">로그아웃</button>
+    </div>
+    <p id="menu-date" class="text-slate-400 text-sm mb-6"></p>
+    <div class="grid grid-cols-2 gap-4 mb-6">
+      <div onclick="checkAndOpen('cardio')" class="bg-red-50 p-6 rounded-3xl border border-red-100 btn-active text-center cursor-pointer">
+        <span class="text-3xl">❤️</span><h3 class="font-bold text-red-900 mt-2 text-sm">왕복오래달리기</h3>
+      </div>
+      <div onclick="checkAndOpen('flexibility')" class="bg-emerald-50 p-6 rounded-3xl border border-emerald-100 btn-active text-center cursor-pointer">
+        <span class="text-3xl">🧘</span><h3 class="font-bold text-emerald-900 mt-2 text-sm">윗몸앞으로굽히기</h3>
+      </div>
+      <div onclick="checkAndOpen('agility')" class="bg-blue-50 p-6 rounded-3xl border border-blue-100 btn-active text-center cursor-pointer">
+        <span class="text-3xl">⚡</span><h3 class="font-bold text-blue-900 mt-2 text-sm">제자리멀리뛰기</h3>
+      </div>
+      <!-- ★ 악력: 오른손/왼손 분리 -->
+      <div onclick="checkAndOpen('strength')" class="bg-orange-50 p-6 rounded-3xl border border-orange-100 btn-active text-center cursor-pointer">
+        <span class="text-3xl">💪</span><h3 class="font-bold text-orange-900 mt-2 text-sm">악력</h3>
+      </div>
+      <div onclick="checkAndOpen('bmi')" class="bg-purple-50 p-6 rounded-3xl border border-purple-100 btn-active col-span-2 flex justify-between items-center px-8 cursor-pointer">
+        <div><span class="text-3xl">⚖️</span><span class="font-bold text-purple-900 ml-3">키 / 몸무게 (BMI)</span></div>
+      </div>
+    </div>
+    <button onclick="openHistory()" class="w-full py-5 bg-slate-800 text-white font-bold rounded-2xl text-lg btn-active mb-3">📈 나의 기록 살펴보기</button>
+    <!-- ★ 기준표 버튼 추가 -->
+    <button onclick="openStandards()" class="w-full py-4 bg-indigo-50 text-indigo-700 font-bold rounded-2xl text-base btn-active">📋 건강 체력 평가 기준표 살펴보기</button>
+  </div>
+
+  <!-- ===== 데이터 입력 ===== -->
+  <div id="screen-input" class="hidden p-6 fade-in">
+    <button onclick="goMenu()" class="text-slate-400 mb-6 font-bold">← 돌아가기</button>
+    <div id="input-ui">
+      <div class="text-center mb-8"><h2 id="i-title" class="text-2xl font-black"></h2></div>
+      <div id="f-normal">
+        <input inputmode="decimal" id="v-main" class="w-full p-8 bg-slate-50 rounded-3xl text-center text-5xl font-black outline-none border-4 border-transparent focus:border-indigo-400">
+        <p id="u-text" class="text-center text-slate-400 font-bold mt-4"></p>
+      </div>
+      <div id="f-bmi" class="hidden space-y-4">
+        <input inputmode="decimal" id="v-h" placeholder="키 (cm)" class="w-full p-5 bg-slate-50 rounded-2xl text-xl font-bold border-2 border-transparent focus:border-purple-400 outline-none">
+        <input inputmode="decimal" id="v-w" placeholder="몸무게 (kg)" class="w-full p-5 bg-slate-50 rounded-2xl text-xl font-bold border-2 border-transparent focus:border-purple-400 outline-none">
+        <div id="bmi-preview" class="hidden bg-purple-50 rounded-2xl p-5 text-center">
+          <p class="text-sm text-slate-500">BMI 지수</p>
+          <p id="bmi-val" class="text-4xl font-black text-purple-600 my-1"></p>
+          <p id="bmi-status" class="font-bold text-lg"></p>
+        </div>
+      </div>
+      <div id="f-strength" class="hidden space-y-4">
+        <input inputmode="decimal" id="v-sr" placeholder="오른손 (kg)" class="w-full p-5 bg-slate-50 rounded-2xl text-xl font-bold border-2 border-transparent focus:border-orange-400 outline-none">
+        <input inputmode="decimal" id="v-sl" placeholder="왼손 (kg)" class="w-full p-5 bg-slate-50 rounded-2xl text-xl font-bold border-2 border-transparent focus:border-orange-400 outline-none">
+      </div>
+      <button onclick="save()" id="btn-save" class="w-full py-5 bg-indigo-600 text-white font-bold rounded-2xl text-xl mt-12 btn-active">기록 저장하기 ✓</button>
+    </div>
+    <div id="save-success" class="hidden text-center py-20 fade-in">
+      <div class="text-7xl mb-6">🎉</div>
+      <h2 class="text-3xl font-black mb-2">저장 완료!</h2>
+      <p class="text-slate-400 mb-12">다른 운동도 기록해 볼까요?</p>
+      <button onclick="goMenu()" class="w-full py-5 bg-slate-900 text-white font-bold rounded-2xl text-lg">메뉴로 돌아가기</button>
+    </div>
+  </div>
+
+  <!-- ===== 보안 화면 ===== -->
+  <div id="screen-security" class="hidden p-8 pt-20 fade-in text-center">
+    <div class="text-6xl mb-6">🔒</div>
+    <h2 class="text-2xl font-black mb-2">BMI 보안 확인</h2>
+    <p class="text-slate-400 text-sm mb-8">BMI 기록은 나만 볼 수 있어요</p>
+    <div id="sec-setup" class="hidden space-y-3 text-left">
+      <p class="text-slate-500 text-sm mb-2 font-bold">처음이에요! 나만의 보안 질문을 만들어주세요.</p>
+      <input type="text" id="sec-q" placeholder="예) 우리 강아지 이름은?" class="w-full p-4 border-2 rounded-2xl outline-none focus:border-purple-400">
+      <input type="password" id="sec-a" placeholder="정답(비밀번호) 입력" class="w-full p-4 border-2 rounded-2xl outline-none focus:border-purple-400">
+    </div>
+    <div id="sec-verify" class="hidden space-y-4">
+      <div class="bg-purple-50 p-5 rounded-2xl">
+        <p class="text-xs text-slate-400 mb-1">나의 보안 질문</p>
+        <p id="display-q" class="font-bold text-purple-700"></p>
+      </div>
+      <input type="password" id="input-pw" placeholder="비밀번호를 입력하세요" class="w-full p-4 border-2 rounded-2xl outline-none focus:border-purple-400">
+    </div>
+    <button onclick="handleSecurity()" class="w-full py-5 bg-purple-600 text-white font-bold rounded-2xl mt-8 btn-active">확인</button>
+    <button onclick="goMenu()" class="mt-4 text-slate-300 font-bold text-sm block w-full">돌아가기</button>
+  </div>
+
+  <!-- ===== 기록 히스토리 ===== -->
+  <div id="screen-history" class="hidden p-6 fade-in">
+    <button onclick="goMenu()" class="text-slate-400 mb-4 font-bold">← 돌아가기</button>
+    <h2 class="text-2xl font-black mb-6">📈 성장 레포트</h2>
+    <div class="space-y-6">
+      <div class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
+        <h4 class="font-bold mb-3 text-red-500">❤️ 왕복오래달리기</h4>
+        <div class="chart-box"><canvas id="c-cardio"></canvas></div>
+      </div>
+      <div class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
+        <h4 class="font-bold mb-3 text-emerald-500">🧘 윗몸앞으로굽히기</h4>
+        <div class="chart-box"><canvas id="c-flexibility"></canvas></div>
+      </div>
+      <div class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
+        <h4 class="font-bold mb-3 text-blue-500">⚡ 제자리멀리뛰기</h4>
+        <div class="chart-box"><canvas id="c-agility"></canvas></div>
+      </div>
+      <!-- ★ 악력: 오른손/왼손 분리 -->
+      <div class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
+        <h4 class="font-bold mb-3 text-orange-500">💪 악력 (오른손)</h4>
+        <div class="chart-box"><canvas id="c-strengthR"></canvas></div>
+      </div>
+      <div class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
+        <h4 class="font-bold mb-3 text-orange-400">💪 악력 (왼손)</h4>
+        <div class="chart-box"><canvas id="c-strengthL"></canvas></div>
+      </div>
+      <div id="bmi-chart-box" class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
+        <h4 class="font-bold mb-3 text-purple-500">⚖️ BMI 변화</h4>
+        <div id="bmi-locked" class="text-center py-10">
+          <div class="text-4xl mb-3">🔒</div>
+          <p class="text-slate-400 text-sm mb-4">비밀번호를 입력해야 볼 수 있어요</p>
+          <button onclick="openSecurity('history')" class="px-6 py-3 bg-purple-600 text-white font-bold rounded-2xl btn-active">잠금 해제</button>
+        </div>
+        <div id="bmi-chart-area" class="hidden chart-box"><canvas id="c-bmi"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== ★ 기준표 화면 ===== -->
+  <div id="screen-standards" class="hidden p-6 fade-in">
+    <button onclick="goMenu()" class="text-slate-400 mb-4 font-bold">← 돌아가기</button>
+    <h2 class="text-2xl font-black mb-2">📋 건강 체력 평가 기준표</h2>
+    <p class="text-slate-400 text-sm mb-6">학년과 성별을 선택하면 등급 기준을 확인할 수 있어요</p>
+    <div class="flex gap-2 mb-6">
+      <select id="std-grade" onchange="renderStandards()" class="flex-1 p-3 border-2 rounded-2xl bg-white outline-none focus:border-indigo-400">
+        <option value="">학년 선택</option>
+        <option value="4">4학년</option>
+        <option value="5">5학년</option>
+        <option value="6">6학년</option>
+      </select>
+      <select id="std-gender" onchange="renderStandards()" class="flex-1 p-3 border-2 rounded-2xl bg-white outline-none focus:border-indigo-400">
+        <option value="male">남학생</option>
+        <option value="female">여학생</option>
+      </select>
+    </div>
+    <div id="standards-content" class="space-y-4">
+      <p class="text-center text-slate-400 py-10">학년을 선택해주세요</p>
+    </div>
+  </div>
+
+  <!-- ===== 교사 로그인 ===== -->
+  <div id="screen-teacher-login" class="hidden p-8 pt-20 fade-in text-center">
+    <div class="text-5xl mb-6">🏫</div>
+    <h2 class="text-2xl font-black mb-2">교사 관리자</h2>
+    <p class="text-slate-400 text-sm mb-8">교사 전용 비밀번호를 입력하세요</p>
+    <input type="password" id="teacher-pw" placeholder="비밀번호 입력" class="w-full p-4 border-2 rounded-2xl outline-none focus:border-indigo-400 mb-4">
+    <button onclick="doTeacherLogin()" class="w-full py-5 bg-slate-800 text-white font-bold rounded-2xl btn-active">로그인</button>
+    <button onclick="showScreen('screen-login')" class="mt-4 text-slate-300 font-bold text-sm">돌아가기</button>
+  </div>
+
+  <!-- ===== 교사 대시보드 ===== -->
+  <div id="screen-teacher" class="hidden p-6 fade-in">
+    <div class="flex justify-between items-center mb-6">
+      <h2 class="text-2xl font-black">🏫 교사 대시보드</h2>
+      <button onclick="showScreen('screen-login')" class="text-slate-300 text-xs font-bold border rounded-xl px-3 py-2">로그아웃</button>
+    </div>
+    <div class="flex gap-2 mb-6">
+      <select id="t-grade" onchange="loadTeacherClasses()" class="flex-1 p-3 border-2 rounded-2xl bg-white outline-none focus:border-indigo-400">
+        <option value="">학년</option>
+        <option value="3">3학년</option>
+        <option value="4">4학년</option><option value="5">5학년</option><option value="6">6학년</option>
+      </select>
+      <select id="t-class" onchange="loadClassData()" class="flex-1 p-3 border-2 rounded-2xl bg-white disabled:bg-slate-100 outline-none" disabled>
+        <option value="">반</option>
+      </select>
+    </div>
+    <div id="teacher-cards" class="space-y-3"></div>
+  </div>
+
+  <!-- ===== 교사: 학생 상세 모달 ===== -->
+  <div id="modal-student" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-3xl p-6 max-h-[90vh] overflow-y-auto fade-in">
+      <div class="flex justify-between items-center mb-6">
+        <h3 id="modal-title" class="text-xl font-black"></h3>
+        <button onclick="closeModal()" class="text-slate-400 font-bold text-2xl leading-none">✕</button>
+      </div>
+      <div id="modal-charts" class="space-y-6"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ===== 상태 =====
+  let user = {};
+  let historyData = [];
+  let currentCat = '';
+  let bmiUnlocked = false;
+
+  // ★ catConfig: 악력 오른손/왼손 분리, BMI idx 13으로 변경
+  const catConfig = {
+    cardio:    { t: "왕복오래달리기",   u: "회",  idx: 6,  color: "#ef4444" },
+    flexibility:{ t: "윗몸앞으로굽히기", u: "cm",  idx: 7,  color: "#10b981" },
+    agility:   { t: "제자리멀리뛰기",   u: "cm",  idx: 8,  color: "#3b82f6" },
+    strength:  { t: "악력",          u: "kg", idx: 9,  color: "#f59e0b" },
+    bmi:       { t: "신체구성 (BMI)",   u: "",    idx: 13, color: "#a855f7" }
+  };
+
+  // ===== 등급 기준 =====
+  const gradeStandards = {
+    cardio: {
+      male:   { 4:[[96,999],[69,95],[45,68],[26,44],[0,25]], 5:[[100,999],[73,99],[50,72],[29,49],[0,28]], 6:[[104,999],[78,103],[54,77],[32,53],[0,31]] },
+      female: { 4:[[77,999],[57,76],[40,56],[21,39],[0,20]], 5:[[85,999],[63,84],[45,62],[23,44],[0,22]], 6:[[93,999],[69,92],[50,68],[25,49],[0,24]] }
+    },
+    flexibility: {
+      male:   { 4:[[14.0,999],[10.0,13.9],[5.0,9.9],[0.0,4.9],[-999,-0.1]], 5:[[8.0,999],[5.0,7.9],[1.0,4.9],[-4.0,0.9],[-999,-4.1]], 6:[[8.0,999],[5.0,7.9],[1.0,4.9],[-4.0,0.9],[-999,-4.1]] },
+      female: { 4:[[18.0,999],[14.0,17.9],[9.0,13.9],[5.0,8.9],[-999,4.9]], 5:[[10.0,999],[7.0,9.9],[5.0,6.9],[1.0,4.9],[-999,0.9]], 6:[[14.0,999],[10.0,13.9],[5.0,9.9],[2.0,4.9],[-999,1.9]] }
+    },
+    strength: {
+      male:   { 4:[[31.0,999],[18.5,30.9],[15.0,18.4],[11.5,14.9],[0,11.4]], 5:[[31.0,999],[23.0,30.9],[17.0,22.9],[12.5,16.9],[0,12.4]], 6:[[35.0,999],[26.5,34.9],[19.0,26.4],[15.0,18.9],[0,14.9]] },
+      female: { 4:[[29.0,999],[18.0,28.9],[13.5,17.9],[10.5,13.4],[0,10.4]], 5:[[29.0,999],[19.0,28.9],[15.5,18.9],[12.0,15.4],[0,11.9]], 6:[[33.0,999],[22.0,32.9],[19.0,21.9],[14.0,18.9],[0,13.9]] }
+    },
+    agility: {
+      male:   { 4:[[170.1,999],[149.1,170],[130.1,149],[100.1,130],[0,100]], 5:[[180.1,999],[159.1,180],[141.1,159],[111.1,141],[0,111]], 6:[[200.1,999],[167.1,200],[148.1,167],[122.1,148],[0,122]] },
+      female: { 4:[[161.1,999],[135.1,161],[119.1,135],[97.1,119],[0,97]], 5:[[170.1,999],[139.1,170],[123.1,139],[100.1,123],[0,100]], 6:[[175.1,999],[144.1,175],[127.1,144],[100.1,127],[0,100]] }
+    }
+  };
+
+  const gradeLabelMap = ['','1등급(아주높음)','2등급(높음)','3등급(보통)','4등급(낮음)','5등급(아주낮음)'];
+  const gradeColorMap = ['','#10b981','#3b82f6','#f59e0b','#f97316','#ef4444'];
+
+  function getGrade(cat, value, gender, schoolGrade) {
+    const std = gradeStandards[cat];
+    if (!std) return null;
+    const gKey = (gender === '남' || gender === '남자' || gender === 'M') ? 'male' : 'female';
+    const grd = parseInt(schoolGrade);
+    if (!std[gKey] || !std[gKey][grd]) return null;
+    const v = parseFloat(value);
+    for (let i = 0; i < std[gKey][grd].length; i++) {
+      if (v >= std[gKey][grd][i][0] && v <= std[gKey][grd][i][1]) return i + 1;
+    }
+    return null;
+  }
+
+  function getBmiStatus(bmi) {
+    const v = parseFloat(bmi);
+    if (v < 18.5) return { label: '저체중',     color: '#3b82f6' };
+    if (v < 23.0) return { label: '정상',       color: '#10b981' };
+    if (v < 25.0) return { label: '과체중',     color: '#f59e0b' };
+    if (v < 30.0) return { label: '비만',       color: '#f97316' };
+    if (v < 35.0) return { label: '중등도비만',  color: '#ef4444' };
+    return              { label: '고도비만',     color: '#7c3aed' };
+  }
+
+  // ===== 화면 전환 =====
+  function showScreen(id) {
+    document.querySelectorAll('#app > div').forEach(d => d.classList.add('hidden'));
+    document.getElementById(id).classList.remove('hidden');
+    window.scrollTo(0, 0);
+  }
+
+  // ===== 로그인 =====
+  function loadClasses() {
+    const g = document.getElementById('l-grade').value;
+    if (!g) return;
+    google.script.run.withSuccessHandler(list => {
+      const sel = document.getElementById('l-class');
+      sel.innerHTML = '<option value="">반 선택</option>';
+      list.forEach(c => sel.innerHTML += `<option value="${c}">${c}반</option>`);
+      sel.disabled = false;
+      document.getElementById('l-num').disabled = true;
+      document.getElementById('l-num').innerHTML = '<option value="">번호 선택</option>';
+      document.getElementById('l-name').value = '';
+    }).getClassList(g);
+  }
+
+  function loadStudents() {
+    const g = document.getElementById('l-grade').value;
+    const c = document.getElementById('l-class').value;
+    if (!c) return;
+    google.script.run.withSuccessHandler(list => {
+      const sel = document.getElementById('l-num');
+      sel.innerHTML = '<option value="">번호 선택</option>';
+      list.forEach(s => sel.innerHTML += `<option value="${s.number}" data-name="${s.name}" data-gender="${s.gender}">${s.number}번 ${s.name}</option>`);
+      sel.disabled = false;
+    }).getStudentList(g, c);
+  }
+
+  function fillName() {
+    const sel = document.getElementById('l-num');
+    const opt = sel.options[sel.selectedIndex];
+    document.getElementById('l-name').value = opt.getAttribute('data-name') || '';
+    user.gender = opt.getAttribute('data-gender') || '';
+  }
+
+  function doLogin() {
+    const grade = document.getElementById('l-grade').value;
+    const cls   = document.getElementById('l-class').value;
+    const num   = document.getElementById('l-num').value;
+    const name  = document.getElementById('l-name').value;
+    const date  = document.getElementById('l-date').value;
+    if (!grade || !cls || !num || !name) return alert("학년, 반, 번호를 모두 선택해주세요!");
+    if (!date) return alert("날짜를 입력해주세요!");
+    user = { grade, cls, number: num, name, date, gender: user.gender || '' };
+    document.getElementById('u-display').innerText = `${grade}학년 ${cls}반 ${name}`;
+    document.getElementById('menu-date').innerText = `📅 기록 날짜: ${date}`;
+    refreshHistory(() => showScreen('screen-menu'));
+  }
+
+  function refreshHistory(callback) {
+    google.script.run
+      .withSuccessHandler(data => {
+        historyData = data || [];
+        if (callback) callback();
+      })
+      .withFailureHandler(err => {
+        console.error('기록 불러오기 실패:', err);
+        historyData = [];
+        if (callback) callback();
+      })
+      .getStudentRecord(user.grade, user.cls, user.number, user.name);
+  }
+
+  // ===== 중복 체크 & 항목 열기 =====
+  function checkAndOpen(cat) {
+    currentCat = cat;
+    let isExist = false;
+    if (cat === 'strength') {
+      // 오른손, 왼손 둘 다 있을 때만 중복으로 처리
+      isExist = historyData.some(r => {
+        return r[5] === user.date && r[9] !== "" && r[9] !== null && r[9] !== undefined
+                                  && r[10] !== "" && r[10] !== null && r[10] !== undefined;
+      });
+    } else {
+      const idx = catConfig[cat].idx;
+      isExist = historyData.some(r => {
+        const v = r[idx];
+        return r[5] === user.date && v !== "" && v !== null && v !== undefined;
+      });
+    }
+    if (isExist) return alert(`이미 오늘(${user.date}) ${catConfig[cat].t} 기록이 있어요!`);
+    openInputScreen(cat);
+  }
+
+  // ===== 보안 =====
+  function openSecurity(mode) {
+    if (mode === 'history') currentCat = 'history';
+    // ★ 보안 Q&A는 index 14, 15로 변경
+    const rawQ = historyData.length > 0 ? (historyData[0][14] || "") : "";
+    const hasSec = rawQ.toString().trim() !== "";
+    showScreen('screen-security');
+    if (hasSec) {
+      document.getElementById('sec-setup').classList.add('hidden');
+      document.getElementById('sec-verify').classList.remove('hidden');
+      document.getElementById('display-q').innerText = rawQ.toString().trim();
+      document.getElementById('input-pw').value = '';
+    } else {
+      document.getElementById('sec-setup').classList.remove('hidden');
+      document.getElementById('sec-verify').classList.add('hidden');
+      document.getElementById('sec-q').value = '';
+      document.getElementById('sec-a').value = '';
+    }
+  }
+
+  function handleSecurity() {
+    // ★ index 14, 15로 변경
+    const rawQ = historyData.length > 0 ? (historyData[0][14] || "").toString().trim() : "";
+    const rawA = historyData.length > 0 ? (historyData[0][15] || "").toString().trim() : "";
+    const hasSec = rawQ !== "";
+    if (!hasSec) {
+      const q = document.getElementById('sec-q').value.trim();
+      const a = document.getElementById('sec-a').value.trim();
+      if (!q || !a) return alert("질문과 비밀번호를 모두 입력해주세요!");
+      user.q = q;
+      user.a = a;
+      bmiUnlocked = true;
+      afterSecurityUnlock();
+    } else {
+      const inputPw = document.getElementById('input-pw').value.trim();
+      if (inputPw === rawA) {
+        bmiUnlocked = true;
+        afterSecurityUnlock();
+      } else {
+        alert("비밀번호가 틀렸어요! 다시 시도해보세요.");
+      }
+    }
+  }
+
+  function afterSecurityUnlock() {
+    if (currentCat === 'history') renderCharts();
+    else openInputScreen('bmi');
+  }
+
+  // ===== 입력 화면 =====
+  function openInputScreen(cat) {
+    showScreen('screen-input');
+    document.getElementById('input-ui').classList.remove('hidden');
+    document.getElementById('save-success').classList.add('hidden');
+    document.getElementById('i-title').innerText = catConfig[cat].t;
+    document.getElementById('u-text').innerText = catConfig[cat].u ? `단위: ${catConfig[cat].u}` : '';
+    document.getElementById('v-main').value = '';
+    document.getElementById('v-h').value = '';
+    document.getElementById('v-w').value = '';
+    document.getElementById('bmi-preview').classList.add('hidden');
+    document.getElementById('btn-save').disabled = false;
+    document.getElementById('btn-save').innerText = '기록 저장하기 ✓';
+    if (cat === 'bmi') {
+      document.getElementById('f-normal').classList.add('hidden');
+      document.getElementById('f-bmi').classList.remove('hidden');
+      document.getElementById('f-strength').classList.add('hidden');
+      document.getElementById('v-h').oninput = calcBmiPreview;
+      document.getElementById('v-w').oninput = calcBmiPreview;
+    } else if (cat === 'strength') {
+      document.getElementById('f-normal').classList.add('hidden');
+      document.getElementById('f-bmi').classList.add('hidden');
+      document.getElementById('f-strength').classList.remove('hidden');
+      document.getElementById('v-sr').value = '';
+      document.getElementById('v-sl').value = '';
+    } else {
+      document.getElementById('f-normal').classList.remove('hidden');
+      document.getElementById('f-bmi').classList.add('hidden');
+      document.getElementById('f-strength').classList.add('hidden');
+    }
+  }
+
+  function calcBmiPreview() {
+    const h = parseFloat(document.getElementById('v-h').value);
+    const w = parseFloat(document.getElementById('v-w').value);
+    if (!h || !w || h < 50 || w < 10) { document.getElementById('bmi-preview').classList.add('hidden'); return; }
+    const bmi = parseFloat((w / ((h / 100) ** 2)).toFixed(1));
+    const st = getBmiStatus(bmi);
+    document.getElementById('bmi-val').innerText = bmi;
+    document.getElementById('bmi-status').innerText = st.label;
+    document.getElementById('bmi-status').style.color = st.color;
+    document.getElementById('bmi-preview').classList.remove('hidden');
+  }
+
+  // ===== 저장 =====
+  function save() {
+    const btn = document.getElementById('btn-save');
+    btn.disabled = true;
+    btn.innerText = "저장 중...";
+    let p = { ...user };
+    if (currentCat === 'bmi') {
+      const h = parseFloat(document.getElementById('v-h').value);
+      const w = parseFloat(document.getElementById('v-w').value);
+      if (!h || !w) { btn.disabled = false; btn.innerText = '기록 저장하기 ✓'; return alert("키와 몸무게를 입력해주세요!"); }
+      p.height = h; p.weight = w;
+      p.bmi = parseFloat((w / ((h / 100) ** 2)).toFixed(1));
+    } else if (currentCat === 'strength') {
+      const sr = document.getElementById('v-sr').value;
+      const sl = document.getElementById('v-sl').value;
+      if (!sr || !sl) { btn.disabled = false; btn.innerText = '기록 저장하기 ✓'; return alert("오른손과 왼손 기록을 모두 입력해주세요!"); }
+      p.strengthR = parseFloat(sr);
+      p.strengthL = parseFloat(sl);
+    } else {
+      const v = document.getElementById('v-main').value;
+      if (!v) { btn.disabled = false; btn.innerText = '기록 저장하기 ✓'; return alert("기록을 입력해주세요!"); }
+      p[currentCat] = parseFloat(v);
+    }
+    google.script.run
+      .withSuccessHandler(() => {
+        document.getElementById('input-ui').classList.add('hidden');
+        document.getElementById('save-success').classList.remove('hidden');
+        btn.disabled = false; btn.innerText = '기록 저장하기 ✓';
+        refreshHistory();
+      })
+      .withFailureHandler(err => {
+        btn.disabled = false; btn.innerText = '기록 저장하기 ✓';
+        alert('저장 실패: ' + err.message);
+      })
+      .saveRecord(p);
+  }
+
+  // ===== 기록 보기 =====
+  function openHistory() {
+    bmiUnlocked = false;
+    renderCharts();
+  }
+
+  const chartInstances = {};
+
+  function buildChartConfig(cat, dataValsAll, labelsAll, gender, schoolGrade) {
+    const filtered = labelsAll.reduce((acc, label, i) => {
+      if (dataValsAll[i] !== null && dataValsAll[i] !== undefined) {
+        acc.labels.push(label);
+        acc.data.push(dataValsAll[i]);
+      }
+      return acc;
+    }, { labels: [], data: [] });
+
+    const labels = filtered.labels;
+    const dataVals = filtered.data;
+    const pointColors = dataVals.map(() => catConfig[cat].color);
+
+    return {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          data: dataVals,
+          borderColor: catConfig[cat].color,
+          backgroundColor: catConfig[cat].color + '20',
+          pointBackgroundColor: pointColors,
+          pointBorderColor: pointColors,
+          fill: true, tension: 0.4, pointRadius: 6, borderWidth: 3
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function(ctx2) {
+                const v = ctx2.parsed.y;
+                if (v === null || v === undefined) return '';
+                let label = `${v}`;
+                if (catConfig[cat].u) label += ` ${catConfig[cat].u}`;
+                if (['cardio','flexibility','agility','strength'].includes(cat)) {
+                  const g = getGrade(cat, v, gender, schoolGrade);
+                  if (g) label += ` (${gradeLabelMap[g]})`;
+                  else if (parseInt(schoolGrade) >= 4) label += ` (${gradeLabelMap[5]})`;
+                }
+                if (cat === 'bmi') {
+                  label += ` (${getBmiStatus(v).label})`;
+                }
+                return label;
+              }
+            }
+          }
+        },
+        scales: {
+          y: { grid: { color: '#f1f5f9' } },
+          x: { grid: { display: false } }
+        }
+      }
+    };
+  }
+
+  function renderCharts() {
+    showScreen('screen-history');
+    document.getElementById('bmi-chart-box').classList.remove('hidden');
+    document.getElementById('bmi-locked').classList.remove('hidden');
+    document.getElementById('bmi-chart-area').classList.add('hidden');
+
+    const sorted = [...historyData].sort((a, b) => new Date(a[5]) - new Date(b[5]));
+    const labels = sorted.map(r => {
+      const parts = r[5].split('-');
+      return `${parseInt(parts[1])}/${parseInt(parts[2])}`;
+    });
+
+    Object.keys(catConfig).forEach(cat => {
+      if (cat === 'bmi') {
+        if (!bmiUnlocked) return;
+        document.getElementById('bmi-locked').classList.add('hidden');
+        document.getElementById('bmi-chart-area').classList.remove('hidden');
+      }
+      const canvasId = cat === 'bmi' ? 'c-bmi' : `c-${cat}`;
+      const canvas = cat === 'bmi'
+        ? document.getElementById('c-bmi')
+        : document.getElementById(`c-${cat}`);
+      if (!canvas) return;
+      const dataVals = sorted.map(r => {
+        const v = r[catConfig[cat].idx];
+        return (v !== "" && v !== null && v !== undefined) ? parseFloat(v) : null;
+      });
+      if (chartInstances[cat]) chartInstances[cat].destroy();
+      chartInstances[cat] = new Chart(canvas.getContext('2d'), buildChartConfig(cat, dataVals, labels, user.gender, user.grade));
+    });
+    ['strengthR','strengthL'].forEach(cat => {
+      const idx = cat === 'strengthR' ? 9 : 10;
+      const color = cat === 'strengthR' ? '#f59e0b' : '#f97316';
+      const label = cat === 'strengthR' ? '악력 (오른손)' : '악력 (왼손)';
+      const canvas = document.getElementById(`c-${cat}`);
+      if (!canvas) return;
+      const dataVals = sorted.map(r => {
+        const v = r[idx];
+        return (v !== "" && v !== null && v !== undefined) ? parseFloat(v) : null;
+      });
+      const miniConfig = {
+        ...buildChartConfig('strength', dataVals, labels, user.gender, user.grade),
+      };
+      if (chartInstances[cat]) chartInstances[cat].destroy();
+      chartInstances[cat] = new Chart(canvas.getContext('2d'), miniConfig);
+    });
+  }
+
+  // ===== ★ 기준표 =====
+  function openStandards() {
+    // 로그인한 학생의 학년/성별 기본 선택
+    if (user.grade && parseInt(user.grade) >= 4) {
+      document.getElementById('std-grade').value = user.grade;
+    } else {
+      document.getElementById('std-grade').value = '';
+    }
+    document.getElementById('std-gender').value =
+      (user.gender === '남' || user.gender === '남자' || user.gender === 'M') ? 'male' : 'female';
+    showScreen('screen-standards');
+    renderStandards();
+  }
+
+  function renderStandards() {
+    const grade = parseInt(document.getElementById('std-grade').value);
+    const gender = document.getElementById('std-gender').value;
+    const container = document.getElementById('standards-content');
+    if (!grade) {
+      container.innerHTML = '<p class="text-center text-slate-400 py-10">학년을 선택해주세요</p>';
+      return;
+    }
+
+    const items = [
+      { key: 'cardio',     label: '왕복오래달리기',   unit: '회',  emoji: '❤️',  color: 'red' },
+      { key: 'flexibility',label: '윗몸앞으로굽히기', unit: 'cm',  emoji: '🧘',  color: 'emerald' },
+      { key: 'agility',    label: '제자리멀리뛰기',   unit: 'cm',  emoji: '⚡',  color: 'blue' },
+      { key: 'strength',  label: '악력',             unit: 'kg',  emoji: '💪',  color: 'orange' },
+    ];
+
+    const bgColors  = ['bg-green-50','bg-blue-50','bg-yellow-50','bg-orange-50','bg-red-50'];
+    const txtColors = ['text-green-700','text-blue-700','text-yellow-700','text-orange-700','text-red-700'];
+    const gradeNames = ['1등급 (아주높음)','2등급 (높음)','3등급 (보통)','4등급 (낮음)','5등급 (아주낮음)'];
+
+    container.innerHTML = items.map(item => {
+      const std = gradeStandards[item.key];
+      if (!std || !std[gender] || !std[gender][grade]) return '';
+      const ranges = std[gender][grade];
+
+      const rows = ranges.map((r, i) => {
+        const minVal = r[0];
+        const maxVal = r[1];
+        let rangeText = '';
+        if (minVal <= -900 && maxVal >= 900) rangeText = '전 범위';
+        else if (minVal <= -900) rangeText = `${maxVal} ${item.unit} 이하`;
+        else if (maxVal >= 900)  rangeText = `${minVal} ${item.unit} 이상`;
+        else                     rangeText = `${minVal} ~ ${maxVal} ${item.unit}`;
+
+        return `
+          <tr class="${bgColors[i]}">
+            <td class="p-3 font-bold text-center text-sm ${txtColors[i]} border-b border-white">${gradeNames[i]}</td>
+            <td class="p-3 text-center text-sm font-bold ${txtColors[i]} border-b border-white">${rangeText}</td>
+          </tr>`;
+      }).join('');
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-100 flex items-center gap-2">
+            <span class="text-xl">${item.emoji}</span>
+            <div>
+              <h4 class="font-black text-slate-800">${item.label}</h4>
+              <p class="text-xs text-slate-400">${grade}학년 ${gender === 'male' ? '남학생' : '여학생'}</p>
+            </div>
+          </div>
+          <table class="w-full">
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`;
+    }).join('');
+  }
+
+  // ===== 교사 대시보드 =====
+  function openTeacherLogin() {
+    document.getElementById('teacher-pw').value = '';
+    showScreen('screen-teacher-login');
+  }
+
+  function doTeacherLogin() {
+    const pw = document.getElementById('teacher-pw').value;
+    google.script.run
+      .withSuccessHandler(ok => {
+        if (ok) showScreen('screen-teacher');
+        else alert("비밀번호가 틀렸습니다.");
+      })
+      .verifyTeacher(pw);
+  }
+
+  function loadTeacherClasses() {
+    const g = document.getElementById('t-grade').value;
+    if (!g) return;
+    google.script.run.withSuccessHandler(list => {
+      const sel = document.getElementById('t-class');
+      sel.innerHTML = '<option value="">반 선택</option>';
+      list.forEach(c => sel.innerHTML += `<option value="${c}">${c}반</option>`);
+      sel.disabled = false;
+    }).getClassList(g);
+  }
+
+  function loadClassData() {
+    const g = document.getElementById('t-grade').value;
+    const c = document.getElementById('t-class').value;
+    if (!g || !c) return;
+    google.script.run
+      .withSuccessHandler(data => renderTeacherCards(data, g, c))
+      .getClassData(g, c);
+  }
+
+  function renderTeacherCards(data, grade, cls) {
+    const container = document.getElementById('teacher-cards');
+    if (!data || data.length === 0) {
+      container.innerHTML = '<p class="text-center text-slate-400 py-10">기록 데이터가 없습니다.</p>';
+      return;
+    }
+    const studentMap = {};
+    data.forEach(row => {
+      const key = row[2] + '_' + row[3];
+      if (!studentMap[key]) studentMap[key] = { number: row[2], name: row[3], gender: row[4], records: [] };
+      studentMap[key].records.push(row);
+    });
+    const students = Object.values(studentMap).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    container.innerHTML = '';
+    students.forEach(st => {
+      const card = document.createElement('div');
+      card.className = 'bg-white border border-slate-100 rounded-2xl px-5 py-4 shadow-sm cursor-pointer hover:shadow-md transition-shadow flex items-center';
+      card.innerHTML = `
+        <div class="flex items-center gap-3">
+          <span class="text-xs text-slate-400">${grade}학년 ${cls}반 ${st.number}번</span>
+          <h3 class="text-lg font-black">${st.name}</h3>
+        </div>
+      `;
+      card.onclick = () => openStudentModal(st, grade, cls);
+      container.appendChild(card);
+    });
+  }
+
+  function openStudentModal(st, grade, cls) {
+    document.getElementById('modal-title').innerText = `${grade}-${cls} ${st.name} 학생`;
+    const container = document.getElementById('modal-charts');
+    container.innerHTML = '';
+
+    const sorted = [...st.records].sort((a, b) => new Date(a[5]) - new Date(b[5]));
+    const labels = sorted.map(r => {
+      const parts = r[5].split('-');
+      return `${parseInt(parts[1])}/${parseInt(parts[2])}`;
+    });
+    const gender = st.gender || '';
+    const schoolGrade = Number(st.records[0][0]);
+
+    Object.keys(catConfig).forEach(cat => {
+      const dataVals = sorted.map(r => {
+        const v = r[catConfig[cat].idx];
+        return (v !== "" && v !== null && v !== undefined) ? parseFloat(v) : null;
+      });
+      if (dataVals.every(v => v === null)) return;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'bg-slate-50 p-4 rounded-2xl border border-slate-100';
+      const canvasId = `mc-${cat}-${st.number}`;
+      wrap.innerHTML = `
+        <h4 class="font-bold mb-2 text-sm" style="color:${catConfig[cat].color}">${catConfig[cat].t}</h4>
+        <div style="height:180px"><canvas id="${canvasId}"></canvas></div>
+      `;
+      container.appendChild(wrap);
+
+      requestAnimationFrame(() => {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        new Chart(canvas.getContext('2d'), buildChartConfig(cat, dataVals, labels, gender, schoolGrade));
+      });
+    });
+
+    document.getElementById('modal-student').classList.remove('hidden');
+  }
+
+  function closeModal() {
+    document.getElementById('modal-student').classList.add('hidden');
+  }
+
+  function goMenu() { showScreen('screen-menu'); }
+
+  function doLogout() {
+    user = {};
+    historyData = [];
+    currentCat = '';
+    bmiUnlocked = false;
+    document.getElementById('l-grade').value = '';
+    document.getElementById('l-class').innerHTML = '<option value="">반 선택</option>';
+    document.getElementById('l-class').disabled = true;
+    document.getElementById('l-num').innerHTML = '<option value="">번호 선택</option>';
+    document.getElementById('l-num').disabled = true;
+    document.getElementById('l-name').value = '';
+    document.getElementById('l-date').valueAsDate = new Date();
+    showScreen('screen-login');
+  }
+
+  document.getElementById('l-date').valueAsDate = new Date();
+</script>
+</body>
+</html>
